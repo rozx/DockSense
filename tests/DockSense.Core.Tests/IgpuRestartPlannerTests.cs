@@ -104,6 +104,26 @@ public sealed class IgpuRestartPlannerTests
     }
 
     [Fact]
+    public void After_a_shutdown_the_next_start_counts_however_much_later_it_is()
+    {
+        // "Shut down for eGPU" in the evening, switched on the next morning before the eGPU is connected.
+        var config = Config(handheld: 8192, docked: null, egpu: 512);
+        var target = new IgpuRestartTarget(DockMode.Egpu, Boot(41), Started.AddMinutes(1), ShutDown: true);
+        var nextMorning = Boot(42, minutesLater: 14 * 60);
+
+        Assert.Equal(DockMode.Egpu, IgpuRestartPlanner.AwaitedMode(target, nextMorning, DockMode.Handheld, config, Firmware(currentRaw: 1), effectiveRaw: 1));
+
+        // The same boot after a restart is too late to come from it.
+        Assert.Null(IgpuRestartPlanner.AwaitedMode(target with { ShutDown = false }, nextMorning, DockMode.Handheld, config, Firmware(currentRaw: 1), effectiveRaw: 1));
+
+        // Everything else holds as after a restart: not in the boot it was asked in, not once that mode has
+        // started, and not when another size is in effect.
+        Assert.Null(IgpuRestartPlanner.AwaitedMode(target, Boot(41), DockMode.Handheld, config, Firmware(currentRaw: 1), effectiveRaw: 1));
+        Assert.Null(IgpuRestartPlanner.AwaitedMode(target, nextMorning, DockMode.Egpu, config, Firmware(currentRaw: 1), effectiveRaw: 1));
+        Assert.Null(IgpuRestartPlanner.AwaitedMode(target, nextMorning, DockMode.Handheld, config, Firmware(currentRaw: 16), effectiveRaw: 16));
+    }
+
+    [Fact]
     public void Waits_after_a_restart_that_passed_through_more_than_one_boot()
     {
         // The restart installed a Windows update: boot 42 never reached sign-in, DockSense first runs in boot 43.

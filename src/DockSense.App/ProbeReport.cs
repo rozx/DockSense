@@ -113,7 +113,13 @@ internal static class ProbeReport
             Line(text, 0, "Sign-in task", $"{AutoStart.DescribeLogonTask()}{(AutoStart.StartsLate(startup) ? " (DockSense starts late, from the Run key)" : string.Empty)}");
             Line(text, 0, "Signed in", SignInSession.SignInTimeUtc is { } signIn ? signIn.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "unknown");
             Line(text, 0, "Updates", $"{config.Updates}; install folder writable without admin: {UpdateInstaller.CanWriteInstallFolder()}; self-updating build: {UpdateInstaller.CanSelfUpdate}");
+            Line(text, 0, "Runs as administrator", Environment.IsPrivilegedProcess);
         });
+
+        // For a sign-in PIN that Windows refuses "because of failed sign-in attempts or repeated shutdowns": the
+        // TPM counts both, and these two lines tell which it was. DockSense has no part in signing in.
+        Section(text, null, () => Line(text, 0, "Unexpected shutdowns", SignInDiagnostics.DescribeUnexpectedShutdowns()));
+        Section(text, null, () => Line(text, 0, "TPM lockout", SignInDiagnostics.DescribeTpmLockout()));
 
         Section(text, "DockSense settings:", () => AppendSettings(text, config));
 
@@ -184,7 +190,8 @@ internal static class ProbeReport
         }
         else
         {
-            Line(text, 0, "iGPU memory", $"not adjustable on this device ({(reply is null ? why : "the firmware's reply is not one DockSense knows")})");
+            // Not "not adjustable": the AMD driver may offer it all the same ("iGPU memory set by" below).
+            Line(text, 0, "iGPU memory", $"not offered by the ASUS firmware interface ({(reply is null ? why : "its reply is not one DockSense knows")})");
         }
 
         if (reply is not null)

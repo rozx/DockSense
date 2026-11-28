@@ -72,31 +72,34 @@ public partial class App : Application
         Shutdown();
     }
 
-    /// <summary>The tray's "Restart for &lt;mode&gt;": the confirmation is a dialog in the main window.</summary>
-    private void RestartFor(DockMode mode)
+    /// <summary>
+    /// The tray's "Restart for &lt;mode&gt;" and "Shut down for &lt;mode&gt;": the confirmation is a dialog in the
+    /// main window.
+    /// </summary>
+    private void PowerCycleFor(DockMode mode, PowerCycle cycle)
     {
         ShowMainWindow();
-        ViewModel.RestartForCommand.Execute(mode);
+        (cycle == PowerCycle.ShutDown ? ViewModel.ShutDownForCommand : ViewModel.RestartForCommand).Execute(mode);
     }
 
-    /// <summary>The "Restart now" button of the iGPU memory notification.</summary>
-    private void RestartFromToast()
+    /// <summary>The "Restart now" and "Shut down" buttons of the iGPU memory notification.</summary>
+    private void PowerCycleFromToast(PowerCycle cycle)
     {
         if (Service.IgpuMemoryPendingMb is null)
         {
             // An old notification: the PC has restarted since, or the device went back to the mode it started in.
-            // Restarting now would change nothing, so only show where things stand.
+            // Restarting or shutting down now would change nothing, so only show where things stand.
             ShowMainWindow();
             return;
         }
 
-        ViewModel.RestartWindows();
+        ViewModel.PowerCycleWindows(cycle);
     }
 
     /// <summary>A button of the notification that asks before the iGPU memory size is stored.</summary>
-    private void AnswerIgpuQuestionFromToast(IgpuMemoryOffer offer, bool restart)
+    private void AnswerIgpuQuestionFromToast(IgpuMemoryOffer offer, PowerCycle? then)
     {
-        if (Service.IgpuMemoryOffer != offer || (Service.IgpuMemoryViaAmdDriver && !restart))
+        if (Service.IgpuMemoryOffer != offer || (Service.IgpuMemoryViaAmdDriver && then is null))
         {
             // An old notification: the mode or its profile changed since, or the size is stored already. Through
             // the AMD driver there is no storing without a restart, whatever button an old notification had.
@@ -104,8 +107,8 @@ public partial class App : Application
             return;
         }
 
-        // The button is the go-ahead, also for the restart: no dialog on top of it.
-        _ = ViewModel.AcceptIgpuOfferAsync(offer, restart);
+        // The button is the go-ahead, also for the restart or shutdown: no dialog on top of it.
+        _ = ViewModel.AcceptIgpuOfferAsync(offer, then);
     }
 
     /// <summary>
@@ -176,8 +179,8 @@ public partial class App : Application
         // Subscribe before starting: the startup apply can already store a new iGPU memory size or hit a problem.
         Toasts.Initialize(
             onOpen: () => Dispatcher.BeginInvoke(ShowMainWindow),
-            onRestart: () => Dispatcher.BeginInvoke(RestartFromToast),
-            onIgpuAnswer: (offer, restart) => Dispatcher.BeginInvoke(() => AnswerIgpuQuestionFromToast(offer, restart)));
+            onPowerCycle: cycle => Dispatcher.BeginInvoke(() => PowerCycleFromToast(cycle)),
+            onIgpuAnswer: (offer, then) => Dispatcher.BeginInvoke(() => AnswerIgpuQuestionFromToast(offer, then)));
         var showWindowAtStart = e.Args.Contains(ShowArgument, StringComparer.OrdinalIgnoreCase);
         var startedWithWindows = e.Args.Contains(AutoStart.Argument, StringComparer.OrdinalIgnoreCase);
         var resumeFrom = ResumedMode(e.Args);
@@ -235,7 +238,7 @@ public partial class App : Application
         Updates.Start(installFailed: e.Args.Contains(UpdateInstaller.FailedArgument, StringComparer.OrdinalIgnoreCase));
 
         ViewModel = new MainViewModel(Service, Updates);
-        _tray = new TrayIconService(Service, ShowMainWindow, RestartFor, Quit);
+        _tray = new TrayIconService(Service, ShowMainWindow, PowerCycleFor, Quit);
 
         // A second launch of DockSense.exe signals this instance to show its window.
         if (_showSignal is not null)

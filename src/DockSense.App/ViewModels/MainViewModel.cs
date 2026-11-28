@@ -36,7 +36,7 @@ public sealed partial class MainViewModel : ObservableObject
 {
     public const string RepositoryUrl = "https://github.com/rozx/DockSense";
 
-    /// <summary>How long a requested restart may take before DockSense concludes it was held up or cancelled.</summary>
+    /// <summary>How long a requested restart or shutdown may take before DockSense concludes it was held up or cancelled.</summary>
     private static readonly TimeSpan RestartGrace = TimeSpan.FromSeconds(30);
 
     private readonly DockSenseService _service;
@@ -149,38 +149,53 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenConfig() => Open(_service.ConfigPath);
 
+    /// <summary>The Status card's "Restart now", for a stored size that waits for a restart.</summary>
     [RelayCommand]
-    private async Task Restart()
+    private Task Restart() => ConfirmPowerCycleAsync(PowerCycle.Restart);
+
+    /// <summary>The Status card's "Shut down": the stored size is in effect the next time the PC is turned on.</summary>
+    [RelayCommand]
+    private Task ShutDown() => ConfirmPowerCycleAsync(PowerCycle.ShutDown);
+
+    private async Task ConfirmPowerCycleAsync(PowerCycle cycle)
     {
-        if (await Dialogs.ConfirmAsync(Loc.T("Restart_Title"), RestartMessage(storesFirst: false), Loc.T("Restart_Confirm")))
+        if (await ConfirmAsync(cycle, storesFirst: false))
         {
-            RestartWindows();
+            PowerCycleWindows(cycle);
         }
     }
 
     /// <summary>
-    /// Restarts Windows for the iGPU memory size that waits for it. Every restart the user asks for goes through
-    /// here, apart from "Restart for &lt;mode&gt;", which prepares its own.
+    /// Restarts Windows or shuts it down for the iGPU memory size that waits for it. Every restart and shutdown
+    /// the user asks for goes through here, apart from "Restart for &lt;mode&gt;" and "Shut down for
+    /// &lt;mode&gt;", which prepare their own.
     /// </summary>
-    internal bool RestartWindows()
+    internal bool PowerCycleWindows(PowerCycle cycle)
     {
-        _service.NoteRestartForPendingSize();
-        return SystemPower.Restart();
+        _service.NotePowerCycleForPendingSize(cycle);
+        return SystemPower.Request(cycle);
     }
 
     /// <summary>
-    /// The restart confirmation, with a reminder while an eGPU is connected (some PCs do not start with one
-    /// attached) and, when a size is stored through the AMD driver first, the note that this is experimental.
+    /// The restart or shutdown confirmation, with a reminder while an eGPU is connected (some PCs do not start
+    /// with one attached) and, when a size is stored through the AMD driver first, the note that this is
+    /// experimental.
     /// </summary>
-    private string RestartMessage(bool storesFirst)
+    private Task<bool> ConfirmAsync(PowerCycle cycle, bool storesFirst)
     {
-        var message = Loc.T("Restart_Message");
+        var shutDown = cycle == PowerCycle.ShutDown;
+        var message = Loc.T(shutDown ? "ShutDown_Message" : "Restart_Message");
         if (storesFirst && _service.IgpuMemoryViaAmdDriver)
         {
-            message += $"\n\n{Loc.T("Restart_AmdHint")}";
+            message += $"\n\n{Loc.T(shutDown ? "ShutDown_AmdHint" : "Restart_AmdHint")}";
         }
 
-        return _service.EgpuConnected ? $"{message}\n\n{Loc.T("Restart_EgpuHint")}" : message;
+        if (_service.EgpuConnected)
+        {
+            message += $"\n\n{Loc.T("Restart_EgpuHint")}";
+        }
+
+        return Dialogs.ConfirmAsync(Loc.T(shutDown ? "ShutDown_Title" : "Restart_Title"), message, Loc.T(shutDown ? "ShutDown_Confirm" : "Restart_Confirm"));
     }
 
     /// <summary>
@@ -195,34 +210,42 @@ public sealed partial class MainViewModel : ObservableObject
             return Task.CompletedTask;
         }
 
-        return _service.IgpuMemoryViaAmdDriver ? ChangeIgpuMemoryAndRestart() : AcceptIgpuOfferAsync(offer, restart: false);
+        return _service.IgpuMemoryViaAmdDriver ? ChangeIgpuMemoryAndRestart() : AcceptIgpuOfferAsync(offer, then: null);
     }
 
     /// <summary>The Status card's "Change and restart": asks first, as every restart from the window does.</summary>
     [RelayCommand]
-    private async Task ChangeIgpuMemoryAndRestart()
+    private Task ChangeIgpuMemoryAndRestart() => ChangeIgpuMemoryThenAsync(PowerCycle.Restart);
+
+    /// <summary>
+    /// The Status card's "Change and shut down", for when the PC is put away next: the new size is in effect the
+    /// next time it is turned on.
+    /// </summary>
+    [RelayCommand]
+    private Task ChangeIgpuMemoryAndShutDown() => ChangeIgpuMemoryThenAsync(PowerCycle.ShutDown);
+
+    private async Task ChangeIgpuMemoryThenAsync(PowerCycle cycle)
     {
-        if (_service.IgpuMemoryOffer is { } offer
-            && await Dialogs.ConfirmAsync(Loc.T("Restart_Title"), RestartMessage(storesFirst: true), Loc.T("Restart_Confirm")))
+        if (_service.IgpuMemoryOffer is { } offer && await ConfirmAsync(cycle, storesFirst: true))
         {
-            await AcceptIgpuOfferAsync(offer, restart: true);
+            await AcceptIgpuOfferAsync(offer, cycle);
         }
     }
 
     /// <summary>
-    /// Stores the iGPU memory size the user agreed to and, when asked, restarts Windows for it. Does nothing when
-    /// the offer no longer stands or the size could not be stored (the service says so).
+    /// Stores the iGPU memory size the user agreed to and, when asked, restarts Windows or shuts it down for it.
+    /// Does nothing when the offer no longer stands or the size could not be stored (the service says so).
     /// </summary>
-    internal async Task AcceptIgpuOfferAsync(IgpuMemoryOffer offer, bool restart)
+    internal async Task AcceptIgpuOfferAsync(IgpuMemoryOffer offer, PowerCycle? then)
     {
-        if (!_service.AcceptIgpuMemory(offer, restartFollows: restart) || !restart)
+        if (!_service.AcceptIgpuMemory(offer, then) || then is not { } cycle)
         {
             return;
         }
 
-        if (RestartWindows())
+        if (PowerCycleWindows(cycle))
         {
-            // Windows may still not restart: an app with unsaved work holds it up, and the user can cancel there.
+            // Windows may still not go down: an app with unsaved work holds it up, and the user can cancel there.
             await Task.Delay(RestartGrace);
         }
 
@@ -235,15 +258,25 @@ public sealed partial class MainViewModel : ObservableObject
     /// modes while the PC is restarting instead of restarting once more afterwards. Needs the window (it asks first).
     /// </summary>
     [RelayCommand]
-    private async Task RestartFor(DockMode mode)
+    private Task RestartFor(DockMode mode) => PowerCycleForAsync(mode, PowerCycle.Restart);
+
+    /// <summary>
+    /// "Shut down for &lt;mode&gt;": the same with a shutdown, for when the PC is put away before the switch. The
+    /// size is in effect the next time it is turned on.
+    /// </summary>
+    [RelayCommand]
+    private Task ShutDownFor(DockMode mode) => PowerCycleForAsync(mode, PowerCycle.ShutDown);
+
+    private async Task PowerCycleForAsync(DockMode mode, PowerCycle cycle)
     {
         if (_service.IgpuRestartOptions.FirstOrDefault(o => o.Mode == mode) is not { } option)
         {
             return; // No longer on offer, e.g. the mode changed while the menu was open.
         }
 
+        var shutDown = cycle == PowerCycle.ShutDown;
         var name = DockSenseService.ModeName(mode);
-        var message = Loc.F("RestartFor_Message", name, DockSenseService.FormatMemory(option.MemoryMb));
+        var message = Loc.F(shutDown ? "ShutDownFor_Message" : "RestartFor_Message", name, DockSenseService.FormatMemory(option.MemoryMb));
         if (mode == DockMode.Egpu && !_service.EgpuConnected)
         {
             // The message says to plug in while the PC restarts, which is exactly what some PCs cannot take.
@@ -258,18 +291,18 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (_service.IgpuMemoryViaAmdDriver)
         {
-            message += $"\n\n{Loc.T("Restart_AmdHint")}";
+            message += $"\n\n{Loc.T(shutDown ? "ShutDown_AmdHint" : "Restart_AmdHint")}";
         }
 
-        if (!await Dialogs.ConfirmAsync(Loc.F("RestartFor_Title", name), message, Loc.T("Restart_Confirm"))
-            || !_service.PrepareRestart(mode))
+        if (!await Dialogs.ConfirmAsync(Loc.F(shutDown ? "ShutDownFor_Title" : "RestartFor_Title", name), message, Loc.T(shutDown ? "ShutDown_Confirm" : "Restart_Confirm"))
+            || !_service.PrepareRestart(mode, cycle))
         {
             return;
         }
 
-        if (SystemPower.Restart())
+        if (SystemPower.Request(cycle))
         {
-            // Windows may still not restart: an app with unsaved work holds it up, and the user can cancel there.
+            // Windows may still not go down: an app with unsaved work holds it up, and the user can cancel there.
             await Task.Delay(RestartGrace);
         }
 

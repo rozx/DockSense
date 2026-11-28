@@ -34,7 +34,7 @@ DockSense runs quietly in your system tray, watching for external GPUs, external
 - 🔌 **Automatic mode detection.** Detects Handheld, Docked (external display) or eGPU (Thunderbolt / USB4 / OCuLink) with debouncing so plugging or unplugging a dock never causes flapping.
 - ⚡ **Power plans & built-in editor.** Applies a plan per mode, restores your previous plan on leave, and re-asserts your choice (with backoff) if vendor software such as Armoury Crate changes it back. Includes an eGPU-safe **DockSense Performance** plan and an editor for plugged-in/on-battery settings (including hidden High Performance-type plans).
 - 🎮 **Xbox full screen experience.** Sets the sign-in behavior per mode and can switch **immediately** when the mode changes, not only at the next sign-in.
-- 🧠 **iGPU memory** *(ASUS handhelds such as the ROG Xbox Ally X; experimental on other AMD handhelds)*. Sets the firmware UMA frame buffer size per mode—for example 8 GB handheld and minimum with an eGPU—and offers **Restart for `<mode>`** in the tray menu so one restart is enough.
+- 🧠 **iGPU memory** *(ASUS handhelds such as the ROG Xbox Ally X; experimental on other AMD handhelds)*. Sets the firmware UMA frame buffer size per mode—for example 8 GB handheld and minimum with an eGPU—and offers **Restart for `<mode>`** and **Shut down for `<mode>`** in the tray menu so one restart is enough.
 - 🔥 **TDP override** *(ROG Ally family; needs the [PawnIO](https://pawnio.eu/) driver)*. Enforces a processor power limit per mode over what Armoury Crate sets—for example 15 W handheld and full power with an eGPU—re-sends it when the vendor software resets it, and hands control back when the mode ends. Values above the manufacturer's maximum come with a clear warning.
 - 🚀 **Run programs on mode changes.** Launches apps, scripts or URLs when a mode begins, ends, or starts up, with arguments, a hidden window or administrator rights.
 
@@ -193,7 +193,7 @@ Settings are saved to `%APPDATA%\DockSense\config.json`, and the UI edits this f
 All core features—mode detection, power plans, the Game Mode eGPU throttle fix, Xbox full screen experience and program launching—use standard Windows APIs and work on any Windows handheld (such as ROG Ally / Ally X, Legion Go, MSI Claw, Ayaneo, GPD, OneXPlayer) or laptop. Two optional settings depend on the device. **iGPU memory**:
 
 - **ASUS** handhelds: through the `ATKACPI` firmware interface. Tested.
-- **Other AMD handhelds** whose Radeon driver offers *Variable Graphics Memory* (for example the MSI Claw A8): through the AMD driver. 🧪 **Experimental.** It was written from AMD's SDK. Reading the sizes works on the Claw A8, but storing one has not been run on such a device yet. The driver may restart the PC as soon as a size is stored, so DockSense always asks first and offers the change only together with a restart. If you try it, please [report how it went](https://github.com/rozx/DockSense/issues), problems and successes alike, with the diagnostic report attached.
+- **Other AMD handhelds** whose Radeon driver offers *Variable Graphics Memory* (for example the MSI Claw A8): through the AMD driver. 🧪 **Experimental.** It was written from AMD's SDK and is confirmed on one device so far: on the MSI Claw A8, reading the sizes and storing one both work ([#10](https://github.com/rozx/DockSense/issues/10)). The driver may restart the PC as soon as a size is stored, so DockSense always asks first and offers the change only together with a restart or a shutdown. If you try it on another device, please [report how it went](https://github.com/rozx/DockSense/issues), problems and successes alike, with the diagnostic report attached.
 
 The **TDP override** covers the ROG Ally family (ROG Ally, ROG Ally X, ROG Xbox Ally X), whose power limits DockSense knows. It has been measured on the ROG Xbox Ally X only; the other models use the same method and are untested.
 
@@ -202,6 +202,7 @@ Tested so far:
 | Device | eGPU / dock | Status |
 |---|---|---|
 | ASUS ROG Xbox Ally X (Ryzen AI Z2 Extreme) | ASUS ROG XG Mobile (RTX 5090 Laptop GPU), USB4 | ✅ Tested: live plug/unplug, Armoury Crate coexistence |
+| MSI Claw A8 (Ryzen Z2 Extreme) | AOOSTAR AG02 (RTX 3070) | ✅ User report ([#10](https://github.com/rozx/DockSense/issues/10)): eGPU detection, power plan, iGPU memory through the AMD driver |
 
 Tested it on another device? Please [open an issue](https://github.com/rozx/DockSense/issues/new) with the output of **About → Copy diagnostic report** so it can be added here.
 
@@ -216,15 +217,15 @@ On Modern Standby devices, Windows hides High Performance-type plans from Contro
 <details>
 <summary><b>Why does the iGPU memory need a restart?</b></summary>
 
-The memory reserved for the built-in GPU (the UMA frame buffer) is set by the firmware while the PC starts, the same as in Armoury Crate. DockSense stores the size for the current mode right away. Status then shows the new size as pending, with a **Restart now** button, and the notification has the same button. DockSense never restarts on its own, and it only writes sizes that the firmware itself offers. If you unplug an eGPU and keep playing without restarting, the old size stays in effect until the next restart. Most games run fine either way, because Windows also lends the iGPU shared memory.
+The memory reserved for the built-in GPU (the UMA frame buffer) is set by the firmware while the PC starts, the same as in Armoury Crate. DockSense stores the size for the current mode right away. Status then shows the new size as pending, with **Restart now** and **Shut down** buttons, and the notification has the same buttons. DockSense never restarts or shuts down on its own, and it only writes sizes that the firmware itself offers. If you unplug an eGPU and keep playing without restarting, the old size stays in effect until the next restart. Most games run fine either way, because Windows also lends the iGPU shared memory.
 
-To skip the "unplug, wait, then restart" order, use the tray menu before you switch: **Restart for Handheld (8 GB)** (the entry names the mode and its size) stores that mode's size and restarts Windows after you confirm. Plug in or unplug the dock or eGPU while the PC restarts, and it comes up with the right memory already in effect. The entry only appears when another mode's size differs from the one in effect.
+To skip the "unplug, wait, then restart" order, use the tray menu before you switch: **Restart for Handheld (8 GB)** (the entry names the mode and its size) stores that mode's size and restarts Windows after you confirm. Plug in or unplug the dock or eGPU while the PC restarts, and it comes up with the right memory already in effect. **Shut down for Handheld (8 GB)** does the same with a shutdown, for when you put the PC away first: the size is in effect the next time you turn it on. The entries only appear when another mode's size differs from the one in effect.
 
-If you would rather decide each time, turn on **Ask before changing the iGPU memory** in a mode's profile. When that mode starts, a notification asks first, with **Change** and **Change and restart**. Nothing is stored in the firmware until you pick one, and the Status page keeps the question open if you miss the notification.
+If you would rather decide each time, turn on **Ask before changing the iGPU memory** in a mode's profile. When that mode starts, a notification asks first, with **Change** and **Change and restart**. Nothing is stored in the firmware until you pick one, and the Status page keeps the question open if you miss the notification. It also offers **Change and shut down**.
 
-On devices without the ASUS interface, DockSense sets the size through the AMD graphics driver (Variable Graphics Memory) when the driver offers it. This is **experimental**: the driver may restart the PC by itself when a size is stored, so every change is asked first and comes as **Change and restart**. Please [report issues on GitHub](https://github.com/rozx/DockSense/issues).
+On devices without the ASUS interface, DockSense sets the size through the AMD graphics driver (Variable Graphics Memory) when the driver offers it. This is **experimental**: the driver may restart the PC by itself when a size is stored, so every change is asked first and comes as **Change and restart** or **Change and shut down**. Please [report issues on GitHub](https://github.com/rozx/DockSense/issues).
 
-Some PCs do not start with an eGPU attached. On those, use **Restart for eGPU** while the eGPU is unplugged and connect it after you sign in. DockSense keeps the eGPU size for a few minutes after that restart instead of putting the handheld size back.
+Some PCs do not start with an eGPU attached. On those, use **Restart for eGPU** or **Shut down for eGPU** while the eGPU is unplugged and connect it after you sign in. DockSense keeps the eGPU size for a few minutes after the PC has started again instead of putting the handheld size back.
 </details>
 
 <details>
@@ -275,7 +276,7 @@ Open **Settings**: the switch shows what really happens at sign-in, and a note u
 
 Windows decides whether to boot into the full screen experience once, when its shell starts, from the setting DockSense stored for the mode you were in last. DockSense starts ahead of the shell and corrects the setting for the mode the PC is in now. If Windows read it first anyway, DockSense switches about 20 seconds after sign-in, provided the mode's profile has **switch immediately** on. This needs **Start with Windows** to be on.
 
-If you know which mode comes next, **Restart for Handheld** (or Docked, or eGPU) in the tray menu stores that mode's setting before the restart.
+If you know which mode comes next, **Restart for Handheld** or **Shut down for Handheld** (or Docked, or eGPU) in the tray menu stores that mode's setting first.
 </details>
 
 <details>

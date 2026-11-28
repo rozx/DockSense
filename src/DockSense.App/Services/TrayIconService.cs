@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using DockSense.App.Localization;
+using DockSense.App.Platform;
 using DockSense.Core;
 using H.NotifyIcon;
 
@@ -17,27 +18,33 @@ public sealed class TrayIconService : IDisposable
     private readonly MenuItem _recheckItem = new();
     private readonly MenuItem _exitItem = new();
 
-    // "Restart for <mode>": one item per mode, shown only while restarting for that mode is worth it.
+    // "Restart for <mode>" and "Shut down for <mode>": a pair of items per mode, shown only while restarting for
+    // that mode is worth it.
     private readonly Dictionary<DockMode, MenuItem> _restartItems = Enum.GetValues<DockMode>().ToDictionary(mode => mode, _ => new MenuItem());
+    private readonly Dictionary<DockMode, MenuItem> _shutDownItems = Enum.GetValues<DockMode>().ToDictionary(mode => mode, _ => new MenuItem());
     private readonly Separator _restartSeparator = new();
     private readonly System.Windows.Threading.DispatcherTimer _createTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private string? _currentIconName;
 
-    /// <param name="restartFor">Called when the user picks "Restart for &lt;mode&gt;".</param>
-    public TrayIconService(DockSenseService service, Action openWindow, Action<DockMode> restartFor, Action exit)
+    /// <param name="powerCycleFor">Called when the user picks "Restart for &lt;mode&gt;" or "Shut down for &lt;mode&gt;".</param>
+    public TrayIconService(DockSenseService service, Action openWindow, Action<DockMode, PowerCycle> powerCycleFor, Action exit)
     {
         _service = service;
         _openItem.Click += (_, _) => openWindow();
         _pauseItem.Click += (_, _) => _service.SetPaused(_pauseItem.IsChecked);
         _recheckItem.Click += (_, _) => _service.ScheduleRescan("requested from the tray");
         _exitItem.Click += (_, _) => exit();
-        foreach (var (mode, item) in _restartItems)
+        List<Control> cycleItems = [];
+        foreach (var mode in Enum.GetValues<DockMode>())
         {
-            item.Click += (_, _) => restartFor(mode);
+            _restartItems[mode].Click += (_, _) => powerCycleFor(mode, PowerCycle.Restart);
+            _shutDownItems[mode].Click += (_, _) => powerCycleFor(mode, PowerCycle.ShutDown);
+            cycleItems.Add(_restartItems[mode]);
+            cycleItems.Add(_shutDownItems[mode]);
         }
 
         var menu = new ContextMenu();
-        Control[] items = [_modeItem, new Separator(), _openItem, _pauseItem, _recheckItem, _restartSeparator, .. _restartItems.Values, new Separator(), _exitItem];
+        Control[] items = [_modeItem, new Separator(), _openItem, _pauseItem, _recheckItem, _restartSeparator, .. cycleItems, new Separator(), _exitItem];
         foreach (var item in items)
         {
             menu.Items.Add(item);
@@ -114,13 +121,16 @@ public sealed class TrayIconService : IDisposable
         _exitItem.Header = Loc.T("Tray_Exit");
 
         var restartOptions = _service.IgpuRestartOptions;
-        foreach (var (itemMode, item) in _restartItems)
+        foreach (var (itemMode, restartItem) in _restartItems)
         {
+            var shutDownItem = _shutDownItems[itemMode];
             var option = restartOptions.FirstOrDefault(o => o.Mode == itemMode);
-            item.Visibility = option is null ? Visibility.Collapsed : Visibility.Visible;
+            restartItem.Visibility = shutDownItem.Visibility = option is null ? Visibility.Collapsed : Visibility.Visible;
             if (option is not null)
             {
-                item.Header = Loc.F("Tray_RestartFor", DockSenseService.ModeName(itemMode), DockSenseService.FormatMemory(option.MemoryMb));
+                var (name, size) = (DockSenseService.ModeName(itemMode), DockSenseService.FormatMemory(option.MemoryMb));
+                restartItem.Header = Loc.F("Tray_RestartFor", name, size);
+                shutDownItem.Header = Loc.F("Tray_ShutDownFor", name, size);
             }
         }
 

@@ -40,16 +40,19 @@ public static class IgpuRestartPlanner
         return options;
     }
 
-    /// <summary>How long after a restart was prepared a boot may begin and still count as coming from it.</summary>
+    /// <summary>
+    /// How long after a restart was prepared a boot may begin and still count as coming from it. Not applied after
+    /// a shutdown (<see cref="IgpuRestartTarget.ShutDown"/>).
+    /// </summary>
     public static readonly TimeSpan LongestRestart = TimeSpan.FromHours(2);
 
     /// <summary>
-    /// The mode the user restarted the PC for, when it has come back up from that restart with that mode's size in
-    /// effect but in another mode: the dock or eGPU that makes it that mode is not connected yet. Some PCs do not
-    /// start with an eGPU attached, so connecting it after sign-in is a normal way to get there, and until then the
-    /// size the user restarted for should stay. Null when there is nothing to wait for.
+    /// The mode the user restarted the PC for (or shut it down for), when it has come back up from that with that
+    /// mode's size in effect but in another mode: the dock or eGPU that makes it that mode is not connected yet.
+    /// Some PCs do not start with an eGPU attached, so connecting it after sign-in is a normal way to get there,
+    /// and until then the size the user restarted for should stay. Null when there is nothing to wait for.
     /// </summary>
-    /// <param name="target">The restart the user asked DockSense for, if any.</param>
+    /// <param name="target">The restart or shutdown the user asked DockSense for, if any.</param>
     /// <param name="boot">The current boot.</param>
     /// <param name="current">The mode the device is in now.</param>
     /// <param name="config">The current configuration.</param>
@@ -69,8 +72,9 @@ public static class IgpuRestartPlanner
 
         // Only a boot the PC came back up in from that restart, not one days later. Boots are not counted: a
         // restart can pass through more than one (the offline phase of a Windows update, Automatic Repair) before
-        // anyone signs in. The boot must have begun soon after the restart was prepared.
-        if (boot.StartedUtc - target.PreparedUtc > LongestRestart)
+        // anyone signs in. The boot must have begun soon after the restart was prepared. After a shutdown the
+        // next start is the user's, whenever that is: the PC may stay off overnight.
+        if (!target.ShutDown && boot.StartedUtc - target.PreparedUtc > LongestRestart)
         {
             return null;
         }
@@ -99,14 +103,18 @@ public static class IgpuRestartPlanner
 }
 
 /// <summary>
-/// A restart the user started from DockSense to bring a mode's iGPU memory size into effect: "Restart for
-/// &lt;mode&gt;", or a restart for the size stored for the current mode.
+/// A restart or shutdown the user started from DockSense to bring a mode's iGPU memory size into effect: "Restart
+/// for &lt;mode&gt;" or "Shut down for &lt;mode&gt;", or one for the size stored for the current mode.
 /// </summary>
-/// <param name="Mode">The mode the user restarted for.</param>
+/// <param name="Mode">The mode the user restarted or shut down for.</param>
 /// <param name="Boot">The boot during which they did, i.e. the one before the restart.</param>
-/// <param name="PreparedUtc">When the restart was prepared: before the size is stored, so the restart itself may still not happen.</param>
+/// <param name="PreparedUtc">When it was prepared: before the size is stored, so the restart itself may still not happen.</param>
 /// <param name="WaitUntilUtc">
 /// Set once the PC is back up and DockSense waits for that mode: when the wait ends. It is kept with the record so
 /// that closing DockSense and starting it again does not end the wait, nor start it over.
 /// </param>
-public sealed record IgpuRestartTarget(DockMode Mode, BootSession Boot, DateTime PreparedUtc, DateTime? WaitUntilUtc = null);
+/// <param name="ShutDown">
+/// The PC was shut down, not restarted: it comes back up whenever the user turns it on, so the boot that follows
+/// counts however much later it begins.
+/// </param>
+public sealed record IgpuRestartTarget(DockMode Mode, BootSession Boot, DateTime PreparedUtc, DateTime? WaitUntilUtc = null, bool ShutDown = false);

@@ -49,9 +49,30 @@ wish, 2026-11-26), so it is deliberately broad: device, board and BIOS, installe
 the driver, dedicated memory (for the iGPU: the UMA size in effect) and the chain of devices it is connected
 through with each one's removal policy and container flag, display modes and the adapter driving each, the raw
 ATKACPI reply, ADLX Variable Graphics Memory, vendor ACPI devices, vendor services and running vendor programs
-(`Platform/HardwareDiagnostics`), and the DockSense settings without program paths.
+(`Platform/HardwareDiagnostics`), the unexpected shutdowns of the last 30 days and the TPM's lockout counter
+(`Platform/SignInDiagnostics`, see below), and the DockSense settings without program paths.
 
 - When a new device raises a question the report cannot answer, add the missing fact to the report.
 - Each part is read on its own, so one failing part does not lose the rest.
 - User and computer names and the system serial number stay out of it; the profile folder is replaced by
   `%USERPROFILE%`.
+
+## A sign-in PIN that Windows refuses
+
+A user wrote (2026-11-28) that since installing DockSense the sign-in screen kept answering their PIN with "This
+sign-in option is disabled because of failed sign-in attempts or repeated shutdowns", without being sure the two
+are related. Nothing here is confirmed; this is what is known.
+
+- The message is the TPM's protection against guessing. The TPM counts a wrong PIN, and also a power loss
+  without a proper shutdown in a boot in which the PIN was used ("repeated shutdowns"). At its limit (32 as
+  Windows sets it) it refuses the PIN, and it forgives one count per stretch of powered-on time.
+- DockSense has no code near any of it: nothing reads or sends input, nothing touches the sign-in screen,
+  credentials or the TPM. Its restart and shutdown are `shutdown.exe /r` and `/s`, which shut Windows down
+  properly.
+- What could add to the count next to DockSense is the PC going down hard: held power button after a hang (a
+  boot with an eGPU attached, issue #10), a crash on pulling an eGPU, a thermal cut-off with a TDP set above the
+  manufacturer's maximum, or a battery run flat in standby.
+- The report therefore has two lines, each read without admin rights: "Unexpected shutdowns" (System log,
+  Kernel-Power event 41, last 30 days) and "TPM lockout" (TPM2_GetCapability through TBS: failed tries counted,
+  their limit, whether locked out). Many counted tries with no unexpected shutdowns points at wrong PINs (stray
+  gamepad input on the sign-in screen, for one); the two rising together points at the shutdowns.
