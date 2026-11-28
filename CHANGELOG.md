@@ -20,6 +20,7 @@ A new iGPU memory size can now be applied with a shutdown instead of a restart, 
 ### Changed
 
 - **iGPU memory through the AMD graphics driver works on the MSI Claw A8.** With 0.4.1, storing a size went through and the new size was in effect after the restart. ([#10](https://github.com/rozx/DockSense/issues/10), thanks @darksn0ww for testing) The feature stays **experimental** until more devices are reported, and DockSense still asks before every change there. If you use it on another device, please [report how it went](https://github.com/rozx/DockSense/issues) with the diagnostic report attached.
+- **Windows libraries are loaded from the Windows system folder only.** DockSense no longer looks for some of them next to `DockSense.exe` first, so a file planted beside a portable copy, in a folder others can write to, cannot be loaded in their place.
 - The question about the iGPU memory on the Status page has its buttons below the text, so all three fit a narrow window.
 - The diagnostic report says whether DockSense runs as administrator.
 

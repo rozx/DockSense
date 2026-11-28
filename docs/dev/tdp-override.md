@@ -54,6 +54,18 @@ The check reads the permissions (`TdpHelper.LocationIsProtected`, decided by `Co
 - No folder further up may let anyone else delete or rename it, change its permissions or take ownership.
 - The path must be a plain one on a fixed local drive, without a junction or link anywhere in it.
 
+**Libraries are loaded from System32 only**, in the helper and everywhere else. Windows takes only some of its
+libraries from System32 whatever the search order (`kernel32`, `user32`, `advapi32`, `setupapi`). The others
+DockSense uses (`powrprof.dll`, `wtsapi32.dll`, `tbs.dll`, and an API set that a Windows build lacks) are looked
+for next to the executable first, so a file planted there would be loaded in their place. For the helper the
+folder check above already rules that out; a portable copy can sit where others may write. The review of #15
+found it for `tbs.dll` (2026-11-28).
+
+- `AppInfo.cs` sets `DefaultDllImportSearchPaths(System32)` for the assembly, which covers every `DllImport`.
+- `NativeLibrary.TryLoad` does not read that attribute: a load by name passes `DllImportSearchPath.System32`
+  itself (`AmdAdlx`, `FullScreenExperience`).
+- A library that is not in System32 would need its full path, and a reason to be loaded at all.
+
 It runs twice: before DockSense asks for approval, and again in the elevated `--install-tdp-helper` itself. A
 write test would not do there: elevated, it always succeeds.
 

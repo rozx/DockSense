@@ -96,18 +96,15 @@ internal static class SignInDiagnostics
         public uint flags;
     }
 
-    // tbs.dll is not one of the libraries Windows always takes from System32, so say so: never a copy next to
-    // DockSense.exe, which may sit in a folder anyone can write to.
+    // From System32 only, as every import of this assembly (AppInfo.cs): tbs.dll is not one of the libraries
+    // Windows always takes from there by itself.
     [DllImport("tbs.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint Tbsi_Context_Create(ref TBS_CONTEXT_PARAMS2 parameters, out IntPtr context);
 
     [DllImport("tbs.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint Tbsip_Context_Close(IntPtr context);
 
     [DllImport("tbs.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint Tbsip_Submit_Command(
         IntPtr context, uint locality, uint priority, byte[] command, uint commandLength, [Out] byte[] result, ref uint resultLength);
 }

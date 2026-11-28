@@ -118,7 +118,9 @@ internal static class FullScreenExperience
             try
             {
                 var asked = Stopwatch.GetTimestamp();
-                if (!NativeLibrary.TryLoad(ApiSet, out var library))
+                // From System32 only: on a Windows build without this API set the name is searched for like any
+                // other library, and that search must not reach the folder DockSense.exe is in.
+                if (!NativeLibrary.TryLoad(ApiSet, typeof(FullScreenExperience).Assembly, DllImportSearchPath.System32, out var library))
                 {
                     return null;
                 }

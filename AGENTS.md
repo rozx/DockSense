@@ -96,6 +96,9 @@ Each of these exists because something went wrong or would. The linked file has 
   trusts nothing it is handed. Never send more than the firmware's own burst limit, keep the warning above the
   manufacturer's maximum, and don't go after the limiter that pulls the ROG Xbox Ally X (RC74XA, the one device
   measured) back to 35 W: it is a thermal protection. (`tdp-override.md`)
+- **Windows libraries are loaded from System32 only**, never from the folder of the executable. `AppInfo.cs`
+  sets that for every `DllImport`; a `NativeLibrary.TryLoad` by name passes `DllImportSearchPath.System32`
+  itself. (`tdp-override.md`)
 - **Live FSE switches and programs never run on "settings changed"** (`ApplyReason`): editing a profile must not
   yank the screen away or start things.
 - **Updates:** never replace the file of a running single-file DockSense, and never change the meaning of the
@@ -140,7 +143,7 @@ version has no CHANGELOG section.
 | `full-screen-experience.md` | anything FSE: its registry values, the live API, startup apps in Xbox mode |
 | `sign-in-start.md` | the sign-in task, the fast path, start-up timing |
 | `igpu-memory.md` | iGPU memory (ASUS and AMD driver), the ask-first flow, restarts and shutdowns, "Restart for `<mode>`" |
-| `tdp-override.md` | the TDP override: PawnIO and the SMU, the elevated helper task, what was measured |
+| `tdp-override.md` | the TDP override: PawnIO and the SMU, the elevated helper task, what was measured; adding a native import |
 | `updates.md` | the updater and its installer contract |
 | `testing.md` | trying a build on the real machine, UI screenshots and clicks, touch, shell and build quirks |
 

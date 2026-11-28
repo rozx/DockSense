@@ -2,6 +2,12 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using DockSense.Core;
 
+// Every DllImport in this assembly names a library that ships with Windows, so each is taken from System32 and
+// from nowhere else: not from the folder DockSense.exe is in (a portable copy can sit where others may write)
+// and not from the PATH. Only a few of them are libraries Windows always takes from System32 by itself.
+// NativeLibrary.TryLoad does not read this attribute: a load by name passes DllImportSearchPath.System32 itself.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace DockSense.App;
 
 /// <summary>What this build is: its release version and flavor.</summary>
