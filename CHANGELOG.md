@@ -2,6 +2,31 @@
 
 All notable changes to DockSense are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.2] - 2026-11-28
+
+A new iGPU memory size can now be applied with a shutdown instead of a restart, for when you leave the dock and put the handheld away. Setting the iGPU memory through the AMD graphics driver is confirmed on its first device, the MSI Claw A8.
+
+### Added
+
+- **Shut down instead of restarting for the iGPU memory.** A new size takes effect the next time the PC starts. If you are about to pack the handheld away, a restart only to shut it down again is wasted. ([#10](https://github.com/rozx/DockSense/issues/10), suggested by @darksn0ww)
+  - **Status page:** **Change and shut down** next to **Change and restart**, and **Shut down** next to **Restart now** once a size is stored. The notification for a stored size has **Shut down** as well.
+  - **Tray menu:** **Shut down for `<mode>`** next to **Restart for `<mode>`**. It stores that mode's size and its full screen experience setting, then shuts down.
+  - On devices that set the size through the AMD graphics driver, the notification that asks first offers **Change and restart** and **Change and shut down**. Elsewhere it keeps **Change** and **Change and restart**, and **Shut down** is on the notification that follows.
+  - It is a full shutdown, not the Fast Startup kind. DockSense still never restarts or shuts down on its own, and apps with unsaved work can still stop it.
+  - If the PC comes back up before the dock or eGPU of that mode is connected, DockSense keeps the mode's size for up to five minutes, however long the PC was off.
+  - Not confirmed yet on the AMD driver route: AMD documents that the driver may restart the PC as soon as a size is stored. If it does, the PC restarts and does not stay off. The log (`%LOCALAPPDATA%\DockSense\dock-sense.log`) now says which it was.
+- **Two lines in the diagnostic report for a sign-in PIN that Windows refuses** with "This sign-in option is disabled because of failed sign-in attempts or repeated shutdowns". That message comes from the PC's security chip (TPM), which counts wrong PINs and also power losses without a proper shutdown. The report now shows how often Windows was not shut down properly in the last 30 days and how many failed tries the TPM has counted. Both are read without administrator rights and change nothing. DockSense takes no part in signing in. The lines are there so that a report of this problem can tell the two causes apart.
+
+### Changed
+
+- **iGPU memory through the AMD graphics driver works on the MSI Claw A8.** With 0.4.1, storing a size went through and the new size was in effect after the restart. ([#10](https://github.com/rozx/DockSense/issues/10), thanks @darksn0ww for testing) The feature stays **experimental** until more devices are reported, and DockSense still asks before every change there. If you use it on another device, please [report how it went](https://github.com/rozx/DockSense/issues) with the diagnostic report attached.
+- The question about the iGPU memory on the Status page has its buttons below the text, so all three fit a narrow window.
+- The diagnostic report says whether DockSense runs as administrator.
+
+### Fixed
+
+- The diagnostic report said "iGPU memory: not adjustable on this device" on devices where the AMD graphics driver sets it. It now says that the ASUS interface does not offer it, and the line below names what does.
+
 ## [0.4.1] - 2026-11-26
 
 Fixes a crash in 0.4.0 on PCs with an AMD graphics driver. On devices that set the iGPU memory through the AMD driver, such as the MSI Claw A8, it made **Change and restart** close DockSense before anything was stored.
@@ -147,6 +172,7 @@ First public release.
 - `DockSense.exe --probe <file>` read-only diagnostic report, and a **Copy diagnostic report** button.
 - Write-up of the Game Mode CPU throttle in [docs/game-mode-throttle.md](docs/game-mode-throttle.md).
 
+[0.4.2]: https://github.com/rozx/DockSense/releases/tag/v0.4.2
 [0.4.1]: https://github.com/rozx/DockSense/releases/tag/v0.4.1
 [0.4.0]: https://github.com/rozx/DockSense/releases/tag/v0.4.0
 [0.3.4]: https://github.com/rozx/DockSense/releases/tag/v0.3.4
