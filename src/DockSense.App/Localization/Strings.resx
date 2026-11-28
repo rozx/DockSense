@@ -321,19 +321,30 @@
   <data name="Toast_IgpuAskTitle" xml:space="preserve"><value>Change the iGPU memory to {0}?</value></data>
   <data name="Toast_IgpuAskMessage" xml:space="preserve"><value>{0} mode asks for it. It takes effect after a restart.</value></data>
   <data name="Act_IgpuStoreFailed" xml:space="preserve"><value>Could not store the iGPU memory ({0}). Nothing was changed.</value></data>
-  <data name="Toast_EgpuHint" xml:space="preserve"><value>If your PC does not start with the eGPU attached, unplug it as the PC restarts.</value></data>
-  <data name="Restart_EgpuHint" xml:space="preserve"><value>An eGPU is connected. If your PC does not start with it attached, unplug it as the PC restarts and reconnect it after you sign in.</value></data>
+  <data name="Toast_EgpuHint" xml:space="preserve"><value>If your PC does not start with the eGPU attached, unplug it before the PC starts again.</value></data>
+  <data name="Restart_EgpuHint" xml:space="preserve"><value>An eGPU is connected. If your PC does not start with it attached, unplug it before the PC starts again and reconnect it after you sign in.</value></data>
   <data name="RestartFor_EgpuHint" xml:space="preserve"><value>If your PC does not start with the eGPU attached, connect it after you sign in instead.</value></data>
-  <data name="Act_IgpuAwaiting" xml:space="preserve"><value>Restarted for {0} mode, which has not started yet. The iGPU memory stays as it is for a few minutes.</value></data>
+  <data name="Act_IgpuAwaiting" xml:space="preserve"><value>The iGPU memory is set for {0} mode, which has not started yet. It stays as it is for a few minutes.</value></data>
   <!-- iGPU memory through the AMD graphics driver (Variable Graphics Memory): experimental -->
-  <data name="Prof_IgpuDescAmd" xml:space="preserve"><value>Memory reserved for the built-in GPU, set through the AMD graphics driver. Experimental: the driver may restart the PC as soon as a size is stored, so DockSense always asks first and offers the change only together with a restart. Problems and success reports are welcome on GitHub.</value></data>
+  <data name="Prof_IgpuDescAmd" xml:space="preserve"><value>Memory reserved for the built-in GPU, set through the AMD graphics driver. Experimental: the driver may restart the PC as soon as a size is stored, so DockSense always asks first and offers the change only together with a restart or a shutdown. Problems and success reports are welcome on GitHub.</value></data>
   <data name="Prof_IgpuExperimentalReport" xml:space="preserve"><value>Experimental: report an issue on GitHub</value></data>
   <data name="Dash_IgpuOfferMessageAmd" xml:space="preserve"><value>{0} mode asks for it. Experimental: the AMD graphics driver stores it and may restart the PC right away, so save your work first. Please report problems on GitHub.</value></data>
   <data name="Toast_IgpuAskMessageAmd" xml:space="preserve"><value>{0} mode asks for it. Experimental: the AMD graphics driver may restart the PC right away. Save your work first.</value></data>
   <data name="Restart_AmdHint" xml:space="preserve"><value>Experimental: the iGPU memory is stored through the AMD graphics driver, which may restart the PC by itself. If anything goes wrong, please report it on GitHub (About &gt; Report an issue).</value></data>
   <data name="Act_IgpuAmdFailed" xml:space="preserve"><value>The AMD graphics driver did not store the iGPU memory ({0}). This feature is experimental: please report it on GitHub.</value></data>
   <data name="Act_IgpuAmdNoAnswer" xml:space="preserve"><value>The AMD graphics driver has not answered yet, so it is not known whether the iGPU memory was stored. DockSense did not restart the PC and will say what came of it. This feature is experimental: please report it on GitHub.</value></data>
-  <data name="Prof_IgpuAskDescAmd" xml:space="preserve"><value>Always on for this device: the AMD graphics driver may restart the PC as soon as a size is stored, so nothing is stored until you agree to a restart.</value></data>
+  <data name="Prof_IgpuAskDescAmd" xml:space="preserve"><value>Always on for this device: the AMD graphics driver may restart the PC as soon as a size is stored, so nothing is stored until you agree to a restart or a shutdown.</value></data>
+  <!-- iGPU memory: shutting down instead of restarting, for when the PC is put away next (issue #10) -->
+  <data name="Dash_ShutDown" xml:space="preserve"><value>Shut down</value></data>
+  <data name="Igpu_ChangeShutDown" xml:space="preserve"><value>Change and shut down</value></data>
+  <data name="ShutDown_Title" xml:space="preserve"><value>Shut down now?</value></data>
+  <data name="ShutDown_Message" xml:space="preserve"><value>Windows shuts down right away, and the new iGPU memory size is in effect the next time you turn the PC on. Save your work first. Apps with unsaved changes can still stop the shutdown.</value></data>
+  <data name="ShutDown_Confirm" xml:space="preserve"><value>Shut down</value></data>
+  <data name="ShutDown_AmdHint" xml:space="preserve"><value>Experimental: the iGPU memory is stored through the AMD graphics driver, which may restart the PC by itself. The PC then restarts and does not stay off. If anything goes wrong, please report it on GitHub (About &gt; Report an issue).</value></data>
+  <data name="Tray_ShutDownFor" xml:space="preserve"><value>Shut down for {0} ({1})</value></data>
+  <data name="ShutDownFor_Title" xml:space="preserve"><value>Shut down for {0}?</value></data>
+  <data name="ShutDownFor_Message" xml:space="preserve"><value>DockSense sets the iGPU memory to {1} for {0} mode, then Windows shuts down right away. Plug in or unplug your dock or eGPU before you turn the PC on again. Save your work first. Apps with unsaved changes can still stop the shutdown.</value></data>
+  <data name="Act_IgpuShutDownFailed" xml:space="preserve"><value>Could not store the iGPU memory for {0} mode, so the PC was not shut down.</value></data>
   <!-- TDP override per mode (PawnIO driver, elevated helper task) -->
   <data name="Dash_Tdp" xml:space="preserve"><value>TDP</value></data>
   <data name="Prof_Tdp" xml:space="preserve"><value>TDP override</value></data>

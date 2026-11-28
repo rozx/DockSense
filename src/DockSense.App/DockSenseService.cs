@@ -859,7 +859,7 @@ public sealed class DockSenseService : IDisposable
         _igpuAwaitedMode = awaited;
         _igpuWaitTimer.Interval = remaining;
         _igpuWaitTimer.Start();
-        Log.Info($"Restarted for {awaited}, now {mode}: the iGPU memory stays as it is until {awaited} starts, for up to {Math.Ceiling(remaining.TotalMinutes):0} more minute(s).");
+        Log.Info($"{(target.ShutDown ? "Shut down" : "Restarted")} for {awaited}, now {mode}: the iGPU memory stays as it is until {awaited} starts, for up to {Math.Ceiling(remaining.TotalMinutes):0} more minute(s).");
         AddActivity(Loc.F("Act_IgpuAwaiting", ModeName(awaited)));
     }
 
@@ -884,7 +884,7 @@ public sealed class DockSenseService : IDisposable
         }
 
         EndAwaitedModeWait();
-        Log.Info($"{awaited} did not start within {AwaitedModeWait.TotalMinutes:0} minutes of the restart for it.");
+        Log.Info($"{awaited} did not start within {AwaitedModeWait.TotalMinutes:0} minutes of the PC coming back up for it.");
         if (!Paused)
         {
             // What the startup apply held back.
@@ -948,11 +948,11 @@ public sealed class DockSenseService : IDisposable
     /// longer stands (an old notification: the mode or the profile changed since) or the size could not be stored.
     /// </summary>
     /// <param name="offer">The offer the user answered.</param>
-    /// <param name="restartFollows">
-    /// The caller restarts Windows right away. Otherwise a notification says that a restart is needed
-    /// (<see cref="IgpuMemoryChanged"/>).
+    /// <param name="then">
+    /// What the caller does right away: restart Windows or shut it down. Null when neither: a notification then
+    /// says that a restart is needed (<see cref="IgpuMemoryChanged"/>).
     /// </param>
-    public bool AcceptIgpuMemory(IgpuMemoryOffer offer, bool restartFollows)
+    public bool AcceptIgpuMemory(IgpuMemoryOffer offer, PowerCycle? then)
     {
         if (IgpuMemoryOffer != offer || IgpuMemory is null)
         {
@@ -966,11 +966,11 @@ public sealed class DockSenseService : IDisposable
 
         IgpuMemory = SafeReadIgpuMemory() ?? IgpuMemory;
         var decision = IgpuMemoryPlanner.Decide(Config.ProfileFor(offer.Mode), IgpuMemory, _igpuBoot?.EffectiveRaw, IgpuMemoryViaAmdDriver);
-        if (restartFollows)
+        if (then is { } cycle)
         {
             // Before the size is stored: the AMD driver may restart the PC by itself, and then nothing that
             // comes after the store runs. The next start needs to know which mode the restart was for.
-            StateStore.SaveIgpuRestartTarget(new IgpuRestartTarget(offer.Mode, _igpuBoot?.Boot ?? CurrentBoot(), DateTime.UtcNow));
+            SaveIgpuRestartTarget(offer.Mode, cycle);
         }
 
         var stored = decision.Step == IgpuMemoryStep.None
@@ -982,14 +982,14 @@ public sealed class DockSenseService : IDisposable
         }
         else if (!stored)
         {
-            if (restartFollows)
+            if (then is not null)
             {
                 StateStore.ClearIgpuRestartTarget(); // no restart follows
             }
 
             NotifyWarning(Loc.F("Act_IgpuStoreFailed", FormatMemory(offer.MemoryMb)));
         }
-        else if (!restartFollows && IgpuMemoryPendingMb is not null)
+        else if (then is null && IgpuMemoryPendingMb is not null)
         {
             IgpuMemoryChanged?.Invoke(offer.MemoryMb);
         }
@@ -1000,13 +1000,18 @@ public sealed class DockSenseService : IDisposable
 
     /// <summary>
     /// Stores <paramref name="mode"/>'s iGPU memory size in the firmware now, while the device is still in another
-    /// mode, so that it is in effect after the restart the caller starts next. Returns false when the size could
-    /// not be stored. That mode's "full screen experience at sign-in" setting goes in as well, so Windows comes
-    /// back up the way the mode wants it. If the device comes back up in the old mode after all, the startup apply
-    /// puts that mode's settings back, as after any other change.
+    /// mode, so that it is in effect after the restart or shutdown the caller starts next. Returns false when the
+    /// size could not be stored. That mode's "full screen experience at sign-in" setting goes in as well, so
+    /// Windows comes back up the way the mode wants it. If the device comes back up in the old mode after all, the
+    /// startup apply puts that mode's settings back, as after any other change.
     /// </summary>
-    public bool PrepareRestart(DockMode mode)
+    /// <param name="mode">The mode the user is about to switch to.</param>
+    /// <param name="cycle">What the caller does next: "Restart for &lt;mode&gt;" or "Shut down for &lt;mode&gt;".</param>
+    public bool PrepareRestart(DockMode mode, PowerCycle cycle)
     {
+        var shutDown = cycle == PowerCycle.ShutDown;
+        var context = $"{(shutDown ? "Shut down" : "Restart")} for {mode}";
+        var failed = Loc.F(shutDown ? "Act_IgpuShutDownFailed" : "Act_IgpuRestartFailed", ModeName(mode));
         if (Config.ProfileFor(mode).IgpuMemoryMb is not { } target || IgpuMemory is null)
         {
             return false;
@@ -1021,8 +1026,8 @@ public sealed class DockSenseService : IDisposable
         IgpuMemory = fresh ?? IgpuMemory;
         if (IgpuMemory.RawFor(target) is not { } raw)
         {
-            Log.Warn($"Restart for {mode}: the firmware does not offer {target} MB of iGPU memory.");
-            NotifyWarning(Loc.F("Act_IgpuRestartFailed", ModeName(mode)));
+            Log.Warn($"{context}: the firmware does not offer {target} MB of iGPU memory.");
+            NotifyWarning(failed);
             RaiseStatusChanged();
             return false;
         }
@@ -1031,7 +1036,7 @@ public sealed class DockSenseService : IDisposable
         // and then nothing that comes after the store runs. It is taken back when the size cannot be stored.
         // First, the mode restarted for: if the PC comes back up before the dock or eGPU is connected, the size
         // stays for a while.
-        StateStore.SaveIgpuRestartTarget(new IgpuRestartTarget(mode, _igpuBoot?.Boot ?? CurrentBoot(), DateTime.UtcNow));
+        SaveIgpuRestartTarget(mode, cycle);
 
         // Then the sign-in setting: Windows reads it when the shell starts after the restart, and DockSense itself
         // may be up too late.
@@ -1043,13 +1048,13 @@ public sealed class DockSenseService : IDisposable
             if (FseSettings.SetStartupToFse(wantFse))
             {
                 fseSet = wantFse;
-                Log.Info($"Restart for {mode}: Full Screen Experience at sign-in -> {(wantFse ? "on" : "off")}");
+                Log.Info($"{context}: Full Screen Experience at sign-in -> {(wantFse ? "on" : "off")}");
             }
         }
 
         // "Already stored" only counts when the firmware was just read: after a failed read the value known here
         // may be out of date (Armoury Crate can change it), and the PC is about to restart on it.
-        var stored = (fresh is not null && fresh.IsStored(raw)) || StoreIgpuMemory($"Restart for {mode}", target, raw);
+        var stored = (fresh is not null && fresh.IsStored(raw)) || StoreIgpuMemory(context, target, raw);
         if (!stored && _amdStoreUnanswered)
         {
             // Nothing is taken back: the request is still with the driver and may yet go through. Should it fail
@@ -1063,10 +1068,10 @@ public sealed class DockSenseService : IDisposable
             StateStore.ClearIgpuRestartTarget();
             if (fseSet is { } set && fseBefore is { } before && before != set && FseSettings.SetStartupToFse(before))
             {
-                Log.Info($"Restart for {mode}: no restart, so Full Screen Experience at sign-in is {(before ? "on" : "off")} again.");
+                Log.Info($"{context}: not happening, so Full Screen Experience at sign-in is {(before ? "on" : "off")} again.");
             }
 
-            NotifyWarning(Loc.F("Act_IgpuRestartFailed", ModeName(mode)));
+            NotifyWarning(failed);
         }
         else if (fseSet is { } wanted)
         {
@@ -1078,17 +1083,36 @@ public sealed class DockSenseService : IDisposable
     }
 
     /// <summary>
-    /// Called right before a restart the user asked for while the current mode's size waits for one ("Restart now").
-    /// If the PC then comes back up before this mode's dock or eGPU is connected again, the size stays for a while
-    /// (<see cref="BeginAwaitedModeWait"/>).
+    /// Called right before a restart or shutdown the user asked for while a stored size waits for one ("Restart
+    /// now", "Shut down"). If the PC then comes back up before the dock or eGPU of the mode that size is for is
+    /// connected again, the size stays for a while (<see cref="BeginAwaitedModeWait"/>).
     /// </summary>
-    public void NoteRestartForPendingSize()
+    public void NotePowerCycleForPendingSize(PowerCycle cycle)
     {
-        if (IgpuMemoryPendingMb is { } pending && Config.ProfileFor(Mode).IgpuMemoryMb == pending)
+        if (IgpuMemoryPendingMb is not { } pending)
         {
-            StateStore.SaveIgpuRestartTarget(new IgpuRestartTarget(Mode, _igpuBoot?.Boot ?? CurrentBoot(), DateTime.UtcNow));
+            return;
+        }
+
+        if (Config.ProfileFor(Mode).IgpuMemoryMb == pending)
+        {
+            SaveIgpuRestartTarget(Mode, cycle);
+        }
+        else if (StateStore.LoadIgpuRestartTarget() is { WaitUntilUtc: null } prepared
+            && prepared.Boot.IsSameBoot(_igpuBoot?.Boot ?? CurrentBoot())
+            && Config.ProfileFor(prepared.Mode).IgpuMemoryMb == pending)
+        {
+            // The size was stored for another mode ("Restart for <mode>") and that restart did not happen. This
+            // one takes its place, and how the PC goes down decides how long the next start may take.
+            SaveIgpuRestartTarget(prepared.Mode, cycle);
         }
     }
+
+    /// <summary>
+    /// Puts on record which mode the PC is about to be restarted or shut down for, with the boot this happens in.
+    /// </summary>
+    private void SaveIgpuRestartTarget(DockMode mode, PowerCycle cycle) => StateStore.SaveIgpuRestartTarget(
+        new IgpuRestartTarget(mode, _igpuBoot?.Boot ?? CurrentBoot(), DateTime.UtcNow, ShutDown: cycle == PowerCycle.ShutDown));
 
     /// <summary>
     /// Says again that a stored iGPU memory size waits for a restart (<see cref="IgpuMemoryChanged"/>), if one does.
@@ -1142,7 +1166,9 @@ public sealed class DockSenseService : IDisposable
             return false;
         }
 
-        Log.Info($"{context}: asking the AMD driver to store iGPU memory {megabytes} MB. The driver may restart the PC by itself.");
+        // Whether the driver needs administrator rights for this is not known: the one device it is confirmed on
+        // ran DockSense without them, so a run with them is worth a note.
+        Log.Info($"{context}: asking the AMD driver to store iGPU memory {megabytes} MB{(Environment.IsPrivilegedProcess ? " (DockSense runs as administrator)" : string.Empty)}. The driver may restart the PC by itself.");
         var stored = AmdAdlx.SetVariableGraphicsMemory(megabytes, out var note, out var late);
         if (stored is null && late is { IsCompleted: true })
         {
@@ -1202,7 +1228,11 @@ public sealed class DockSenseService : IDisposable
             StateStore.SaveIgpuMemory(_igpuBoot);
         }
 
-        Log.Info($"{context}: the AMD driver stored iGPU memory {megabytes} MB and has not restarted the PC by itself.");
+        // The call coming back does not settle whether the driver restarts the PC: it may have asked Windows to,
+        // which then happens a moment later. What Windows answers to DockSense's own request tells (SystemPower).
+        Log.Info(SystemPower.IsShuttingDown
+            ? $"{context}: the AMD driver stored iGPU memory {megabytes} MB, and Windows is already shutting down: the driver restarts the PC by itself."
+            : $"{context}: the AMD driver stored iGPU memory {megabytes} MB and has not restarted the PC by itself so far.");
         AddActivity(Loc.F("Act_IgpuMemory", FormatMemory(megabytes)));
     }
 

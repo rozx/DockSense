@@ -50,7 +50,8 @@ build and start it again afterwards. More in `docs/dev/testing.md`.
     activity log and the config stay in sync.
   - `Platform/`: everything that touches Windows or hardware (SetupAPI, display config, powrprof, the
     notifications window, FSE, `AsusAcpi`, `AmdAdlx`, `AutoStart`, Task Scheduler, `UpdateInstaller`,
-    `HardwareDiagnostics`, and for the TDP `PawnIo`, `TdpWriter`, `TdpHelper`, `ArmouryCrate`).
+    `SystemPower`, `HardwareDiagnostics`, `SignInDiagnostics`, and for the TDP `PawnIo`, `TdpWriter`, `TdpHelper`,
+    `ArmouryCrate`).
   - `Services/`: `Appearance` (the zinc palette: it overrides WPF-UI brush keys in Application.Resources and
     follows the Windows theme), `Toasts` (Microsoft.Toolkit.Uwp.Notifications), `TrayIconService` (H.NotifyIcon),
     `IconAssets`, `Dialogs` (WPF-UI `ContentDialogHost` in MainWindow), `UpdateService`.
@@ -87,13 +88,17 @@ Each of these exists because something went wrong or would. The linked file has 
 - **FSE:** switch live only through the public API, never `Win+F11`; never enter live when Windows would restart
   the PC for it; never create the `GamingConfiguration` registry key. (`full-screen-experience.md`)
 - **iGPU memory:** write only raw values the firmware lists; never write ASUS device `0x000600C1`. The AMD driver
-  route is unverified on real hardware: keep its "experimental" label and its ask-first rule. (`igpu-memory.md`)
-- **Restarting Windows is always the user's click.** A toast button acts only while what it offered still stands.
-  Never tell everyone to unplug an eGPU before a restart. (`igpu-memory.md`)
+  route is confirmed on one device only (MSI Claw A8): keep its "experimental" label and its ask-first rule until
+  the user says otherwise. (`igpu-memory.md`)
+- **Restarting Windows or shutting it down is always the user's click.** A toast button acts only while what it
+  offered still stands. Never tell everyone to unplug an eGPU before a restart. (`igpu-memory.md`)
 - **TDP:** the elevated helper task is only offered from a folder that needs admin to change, and the helper
   trusts nothing it is handed. Never send more than the firmware's own burst limit, keep the warning above the
   manufacturer's maximum, and don't go after the limiter that pulls the ROG Xbox Ally X (RC74XA, the one device
   measured) back to 35 W: it is a thermal protection. (`tdp-override.md`)
+- **Windows libraries are loaded from System32 only**, never from the folder of the executable. `AppInfo.cs`
+  sets that for every `DllImport`; a `NativeLibrary.TryLoad` by name passes `DllImportSearchPath.System32`
+  itself. (`tdp-override.md`)
 - **Live FSE switches and programs never run on "settings changed"** (`ApplyReason`): editing a profile must not
   yank the screen away or start things.
 - **Updates:** never replace the file of a running single-file DockSense, and never change the meaning of the
@@ -134,11 +139,11 @@ version has no CHANGELOG section.
 
 | Read this | Before working on |
 |---|---|
-| `detection-and-power.md` | mode detection, unplug handling, power plans and Armoury Crate, the diagnostic report |
+| `detection-and-power.md` | mode detection, unplug handling, power plans and Armoury Crate, the diagnostic report, a refused sign-in PIN |
 | `full-screen-experience.md` | anything FSE: its registry values, the live API, startup apps in Xbox mode |
 | `sign-in-start.md` | the sign-in task, the fast path, start-up timing |
-| `igpu-memory.md` | iGPU memory (ASUS and AMD driver), the ask-first flow, restarts, "Restart for `<mode>`" |
-| `tdp-override.md` | the TDP override: PawnIO and the SMU, the elevated helper task, what was measured |
+| `igpu-memory.md` | iGPU memory (ASUS and AMD driver), the ask-first flow, restarts and shutdowns, "Restart for `<mode>`" |
+| `tdp-override.md` | the TDP override: PawnIO and the SMU, the elevated helper task, what was measured; adding a native import |
 | `updates.md` | the updater and its installer contract |
 | `testing.md` | trying a build on the real machine, UI screenshots and clicks, touch, shell and build quirks |
 

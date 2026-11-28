@@ -12,8 +12,10 @@ public static class Toasts
     private const string RestartTag = "igpu";
     private const string ActionKey = "action";
     private const string RestartAction = "restart";
+    private const string ShutDownAction = "shutdown";
     private const string ChangeAction = "igpu-change";
     private const string ChangeRestartAction = "igpu-change-restart";
+    private const string ChangeShutDownAction = "igpu-change-shutdown";
     private const string ModeKey = "mode";
     private const string MemoryKey = "mb";
 
@@ -26,25 +28,30 @@ public static class Toasts
     private static bool _removeFailureLogged;
 
     /// <summary>
-    /// Clicking a toast calls <paramref name="onOpen"/>; its "Restart now" button calls <paramref name="onRestart"/>,
-    /// and the buttons of the iGPU memory question call <paramref name="onIgpuAnswer"/> with the offer the toast was
-    /// about and whether to restart as well (all on a background thread). Windows also starts DockSense for a click
-    /// on a toast left in the notification center, so the two button handlers must check that what the toast offered
-    /// is still called for.
+    /// Clicking a toast calls <paramref name="onOpen"/>; its "Restart now" and "Shut down" buttons call
+    /// <paramref name="onPowerCycle"/>, and the buttons of the iGPU memory question call
+    /// <paramref name="onIgpuAnswer"/> with the offer the toast was about and whether to restart or shut down as
+    /// well (all on a background thread). Windows also starts DockSense for a click on a toast left in the
+    /// notification center, so the two button handlers must check that what the toast offered is still called for.
     /// </summary>
-    public static void Initialize(Action onOpen, Action onRestart, Action<IgpuMemoryOffer, bool> onIgpuAnswer)
+    public static void Initialize(Action onOpen, Action<PowerCycle> onPowerCycle, Action<IgpuMemoryOffer, PowerCycle?> onIgpuAnswer)
     {
         ToastNotificationManagerCompat.OnActivated += e =>
         {
             var args = Parse(e.Argument);
             var action = args is not null && args.TryGetValue(ActionKey, out var value) ? value : null;
-            if (action == RestartAction)
+            if (action is RestartAction or ShutDownAction)
             {
-                onRestart();
+                onPowerCycle(action == ShutDownAction ? PowerCycle.ShutDown : PowerCycle.Restart);
             }
-            else if (action is ChangeAction or ChangeRestartAction && OfferFrom(args!) is { } offer)
+            else if (action is ChangeAction or ChangeRestartAction or ChangeShutDownAction && OfferFrom(args!) is { } offer)
             {
-                onIgpuAnswer(offer, action == ChangeRestartAction);
+                onIgpuAnswer(offer, action switch
+                {
+                    ChangeRestartAction => PowerCycle.Restart,
+                    ChangeShutDownAction => PowerCycle.ShutDown,
+                    _ => null,
+                });
             }
             else
             {
@@ -114,8 +121,8 @@ public static class Toasts
     /// <param name="offer">The mode and the size.</param>
     /// <param name="egpuConnected">Adds the reminder for PCs that do not start with an eGPU attached.</param>
     /// <param name="viaAmdDriver">
-    /// The size goes through the AMD driver (experimental), which may restart the PC by itself: the only choice
-    /// offered is the one that restarts.
+    /// The size goes through the AMD driver (experimental), which may restart the PC by itself: only the choices
+    /// that take the PC down are offered.
     /// </param>
     public static void ShowIgpuQuestion(IgpuMemoryOffer offer, bool egpuConnected, bool viaAmdDriver)
     {
@@ -133,12 +140,19 @@ public static class Toasts
             builder.AddText(Loc.T("Toast_EgpuHint"));
         }
 
+        // Two buttons at most: a third leaves too little room for their text. Where "Change" is on offer, the
+        // notification that follows it has "Shut down", and the Status page has all three.
         if (!viaAmdDriver)
         {
             builder.AddButton(Button("Igpu_Change", ChangeAction));
         }
 
         builder.AddButton(Button("Igpu_ChangeRestart", ChangeRestartAction));
+        if (viaAmdDriver)
+        {
+            builder.AddButton(Button("Igpu_ChangeShutDown", ChangeShutDownAction));
+        }
+
         _restartToastMayExist = true;
         var request = ++_restartRequest;
         Show(builder, IconAssets.NameFor(offer.Mode), tag: RestartTag, stillWanted: () => request == _restartRequest);
@@ -157,6 +171,7 @@ public static class Toasts
         }
 
         builder.AddButton(new ToastButton().SetContent(Loc.T("Dash_RestartNow")).AddArgument(ActionKey, RestartAction));
+        builder.AddButton(new ToastButton().SetContent(Loc.T("Dash_ShutDown")).AddArgument(ActionKey, ShutDownAction));
         _restartToastMayExist = true;
 
         // The toast may be held back until the shell is up (see Show). If the restart stops being needed in the
